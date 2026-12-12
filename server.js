@@ -453,6 +453,39 @@ app.get('/api/printtex-queue', async (_req, res) => {
   }
 });
 
+// DELETE /api/printtex-queue — vide la file Printtex : supprime toutes les
+// tâches non produites (done=false). Les tâches terminées sont conservées.
+app.delete('/api/printtex-queue', async (_req, res) => {
+  if (!PRINTTEX_BRAND_ID) return res.status(500).json({ error: 'PRINTTEX_BRAND_ID non configuré' });
+  try {
+    const db = getPrinttexDb();
+    const brandRef = db.collection('brands').doc(PRINTTEX_BRAND_ID);
+    const tasksRef = brandRef.collection('tasks');
+    const snap = await tasksRef.get();
+    const pendingDocs = snap.docs.filter(d => !d.data().done);
+
+    // Un batch Firestore est limité à 500 opérations.
+    for (let i = 0; i < pendingDocs.length; i += 400) {
+      const batch = db.batch();
+      pendingDocs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
+
+    // Recalcule le résumé de la marque, comme après un push (voir plus haut).
+    const remaining = snap.docs.filter(d => d.data().done).map(d => d.data());
+    await brandRef.update({
+      taskTotal: remaining.length,
+      taskDone: remaining.length,
+      oldestPendingDate: null,
+    });
+
+    res.json({ success: true, deleted: pendingDocs.length });
+  } catch (e) {
+    console.error('printtex-queue clear error:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // DELETE /api/printtex-queue/:id — retire une tâche de la file Printtex
 // (ex : produit finalement fabriqué en interne et non chez Printtex)
 app.delete('/api/printtex-queue/:id', async (req, res) => {
