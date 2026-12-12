@@ -313,7 +313,10 @@
       <div class="card">
         <div class="card-header">
           <span class="card-title">File d'attente Printtex (non produit)</span>
-          <button class="btn" onclick="loadPrinttexQueue()" id="printtex-queue-btn" style="font-size:12px;padding:4px 10px">↻ Rafraîchir</button>
+          <div style="display:flex;gap:6px">
+            <button class="btn" onclick="clearPrinttexQueue(this)" id="printtex-clear-btn" style="font-size:12px;padding:4px 10px;color:var(--red-text)">🗑 Vider la file</button>
+            <button class="btn" onclick="loadPrinttexQueue()" id="printtex-queue-btn" style="font-size:12px;padding:4px 10px">↻ Rafraîchir</button>
+          </div>
         </div>
         <div class="card-body">
           <div id="printtex-queue">Clique sur « Rafraîchir » pour voir ce qui est encore en attente chez Printtex.</div>
@@ -1175,6 +1178,24 @@ async function loadPrinttexQueue() {
     el.innerHTML = '<div class="empty">Impossible de lire la file Printtex : ' + e.message + '</div>';
   } finally {
     btn.disabled = false;
+  }
+}
+
+async function clearPrinttexQueue(btn) {
+  if (!confirm('Vider toute la file Printtex ? Toutes les tâches non produites seront supprimées chez Printtex (les tâches terminées sont conservées). Action irréversible.')) return;
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = '…';
+  try {
+    const res = await fetch('/api/printtex-queue', { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'erreur');
+    await loadPrinttexQueue();
+  } catch (e) {
+    alert('Impossible de vider la file : ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
   }
 }
 
